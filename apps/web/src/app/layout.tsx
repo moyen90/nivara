@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
-import { SiteHeader } from '@/components/site-header';
+import { AppShell } from '@/components/app-shell';
+import { AuthProvider } from '@/components/auth-provider';
+import { CartProvider } from '@/components/cart-provider';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -15,9 +17,12 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body>
-        <SiteHeader />
-        {children}
+      <body suppressHydrationWarning>
+        <AuthProvider>
+          <CartProvider>
+            <AppShell>{children}</AppShell>
+          </CartProvider>
+        </AuthProvider>
       </body>
     </html>
   );

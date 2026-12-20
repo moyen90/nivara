@@ -6,17 +6,35 @@ const commonEnvSchema = z.object({
     .default('development'),
 });
 
-export const apiEnvSchema = commonEnvSchema.extend({
-  PORT: z.coerce.number().int().positive().default(4000),
-  CORS_ORIGIN: z.string().url().default('http://localhost:3000'),
-  MONGODB_URI: z
+export const paymentGatewayEnvSchema = z.object({
+  WEB_APP_URL: z.string().url().default('http://localhost:3000'),
+  API_PUBLIC_URL: z.string().url().optional(),
+  SSLCOMMERZ_STORE_ID: z.string().trim().min(1).optional(),
+  SSLCOMMERZ_STORE_PASSWORD: z.string().trim().min(1).optional(),
+  SSLCOMMERZ_MODE: z.enum(['sandbox', 'live']).default('sandbox'),
+  BKASH_APP_KEY: z.string().trim().min(1).optional(),
+  BKASH_APP_SECRET: z.string().trim().min(1).optional(),
+  BKASH_USERNAME: z.string().trim().min(1).optional(),
+  BKASH_PASSWORD: z.string().trim().min(1).optional(),
+  BKASH_API_BASE_URL: z
     .string()
     .url()
-    .refine((value) => /^mongodb(?:\+srv)?:\/\//i.test(value), {
-      message: 'MONGODB_URI must use mongodb:// or mongodb+srv://',
-    }),
-  FIREBASE_PROJECT_ID: z.string().min(1),
+    .default('https://tokenized.sandbox.bka.sh/v2/tokenized-checkout'),
 });
+
+export const apiEnvSchema = commonEnvSchema
+  .extend({
+    PORT: z.coerce.number().int().positive().default(4000),
+    CORS_ORIGIN: z.string().url().default('http://localhost:3000'),
+    MONGODB_URI: z
+      .string()
+      .url()
+      .refine((value) => /^mongodb(?:\+srv)?:\/\//i.test(value), {
+        message: 'MONGODB_URI must use mongodb:// or mongodb+srv://',
+      }),
+    FIREBASE_PROJECT_ID: z.string().min(1),
+  })
+  .merge(paymentGatewayEnvSchema);
 
 export const workerEnvSchema = commonEnvSchema.extend({
   PORT: z.coerce.number().int().positive().default(8081),
@@ -100,6 +118,146 @@ export const updateAddressSchema = addressFieldsSchema
 
 export const mongoObjectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/);
 export const addressIdSchema = mongoObjectIdSchema;
+
+const deliveryFeePoishaSchema = z
+  .string()
+  .regex(/^\d{1,15}$/, 'Delivery fee must be an integer number of poisha')
+  .refine((value) => BigInt(value) <= 9_223_372_036_854_775_807n, {
+    message: 'Delivery fee exceeds the supported BDT range',
+  });
+
+export const deliverySettingsSchema = z
+  .object({
+    insideDhakaDeliveryFeePoisha: deliveryFeePoishaSchema,
+    outsideDhakaDeliveryFeePoisha: deliveryFeePoishaSchema,
+  })
+  .strict();
+
+export const checkoutOrderItemInputSchema = z
+  .object({
+    productId: mongoObjectIdSchema,
+    variantId: mongoObjectIdSchema,
+    quantity: z.number().int().min(1).max(20),
+    expectedPricePoisha: z
+      .string()
+      .regex(/^\d{1,19}$/)
+      .refine((value) => BigInt(value) <= 9_223_372_036_854_775_807n),
+  })
+  .strict();
+
+export const checkoutOrderInputSchema = z
+  .object({
+    addressId: addressIdSchema,
+    customerEmail: z.string().trim().email().max(254),
+    paymentMethod: z.enum(['CASH_ON_DELIVERY', 'SSLCOMMERZ', 'BKASH']),
+    items: z.array(checkoutOrderItemInputSchema).min(1).max(50),
+  })
+  .strict()
+  .refine(
+    ({ items }) =>
+      new Set(items.map(({ productId, variantId }) => `${productId}:${variantId}`))
+        .size === items.length,
+    { message: 'Each product option can appear only once', path: ['items'] },
+  );
+
+export const checkoutOrderItemSchema = z
+  .object({
+    productId: mongoObjectIdSchema,
+    productSlug: z.string(),
+    productName: z.string(),
+    categoryName: z.string(),
+    variantId: mongoObjectIdSchema,
+    variantName: z.string(),
+    size: z.string().nullable(),
+    color: z.string().nullable(),
+    quantity: z.number().int().positive(),
+    unitPricePoisha: z.string().regex(/^\d+$/),
+    imageUrl: z.string().url().nullable(),
+    imageAlt: z.string(),
+  })
+  .strict();
+
+export const checkoutShippingAddressSchema = z
+  .object({
+    recipientName: z.string(),
+    phone: z.string(),
+    division: z.string(),
+    district: z.string(),
+    upazilaThana: z.string(),
+    area: z.string(),
+    addressLine: z.string(),
+    postalCode: z.string().nullable(),
+  })
+  .strict();
+
+export const customerOrderSchema = z
+  .object({
+    orderNumber: z.string(),
+    status: z.enum(['AWAITING_PAYMENT', 'CONFIRMED', 'CANCELLED']),
+    paymentMethod: z.enum(['CASH_ON_DELIVERY', 'SSLCOMMERZ', 'BKASH']),
+    paymentStatus: z.enum(['PENDING', 'PAID', 'FAILED']),
+    subtotalPoisha: z.string().regex(/^\d+$/),
+    deliveryFeePoisha: z.string().regex(/^\d+$/),
+    totalPoisha: z.string().regex(/^\d+$/),
+    deliveryArea: z.enum(['INSIDE_DHAKA', 'OUTSIDE_DHAKA']),
+    items: z.array(checkoutOrderItemSchema),
+    shippingAddress: checkoutShippingAddressSchema,
+    createdAt: z.string().datetime(),
+  })
+  .strict();
+
+export const checkoutOrderResponseSchema = z
+  .object({
+    order: customerOrderSchema,
+    redirectUrl: z.string().url().nullable(),
+  })
+  .strict();
+
+export const checkoutConfigurationSchema = z
+  .object({
+    deliveryFees: deliverySettingsSchema,
+    paymentMethods: z.array(
+      z
+        .object({
+          id: z.enum(['CASH_ON_DELIVERY', 'SSLCOMMERZ', 'BKASH']),
+          label: z.string(),
+          available: z.boolean(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
+export const customerAddressSchema = z
+  .object({
+    id: addressIdSchema,
+    label: z.string().nullable(),
+    recipientName: z.string(),
+    phone: z.string(),
+    division: z.string(),
+    district: z.string(),
+    upazilaThana: z.string(),
+    area: z.string(),
+    addressLine: z.string(),
+    postalCode: z.string().nullable(),
+    isDefault: z.boolean(),
+    createdAt: z.string().datetime(),
+    updatedAt: z.string().datetime(),
+  })
+  .strict();
+
+export const customerProfileSchema = z
+  .object({
+    id: mongoObjectIdSchema,
+    email: z.string().email().nullable(),
+    phone: z.string().nullable(),
+    displayName: z.string().nullable(),
+    emailVerified: z.boolean(),
+    roles: z.array(z.enum(['CUSTOMER', 'OWNER', 'MANAGER', 'OPERATOR'])),
+    createdAt: z.string().datetime(),
+    updatedAt: z.string().datetime(),
+  })
+  .strict();
 
 const slugSchema = z
   .string()
@@ -452,6 +610,24 @@ export type PublicCollection = z.infer<typeof publicCollectionSchema>;
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 export type CreateAddressInput = z.infer<typeof createAddressSchema>;
 export type UpdateAddressInput = z.infer<typeof updateAddressSchema>;
+export type DeliverySettings = z.infer<typeof deliverySettingsSchema>;
+export type PaymentGatewayEnvironment = z.infer<
+  typeof paymentGatewayEnvSchema
+>;
+export type CheckoutOrderInput = z.infer<typeof checkoutOrderInputSchema>;
+export type CheckoutOrderItem = z.infer<typeof checkoutOrderItemSchema>;
+export type CheckoutShippingAddress = z.infer<
+  typeof checkoutShippingAddressSchema
+>;
+export type CustomerOrder = z.infer<typeof customerOrderSchema>;
+export type CheckoutOrderResponse = z.infer<
+  typeof checkoutOrderResponseSchema
+>;
+export type CheckoutConfiguration = z.infer<
+  typeof checkoutConfigurationSchema
+>;
+export type CustomerAddress = z.infer<typeof customerAddressSchema>;
+export type CustomerProfile = z.infer<typeof customerProfileSchema>;
 
 export function parseEnv<T extends z.ZodType>(
   schema: T,

@@ -3,6 +3,7 @@ import {
   apiEnvSchema,
   bangladeshPhoneSchema,
   createProductSchema,
+  customerProfileSchema,
   mongoObjectIdSchema,
   parseEnv,
   productListQuerySchema,
@@ -22,6 +23,10 @@ describe('environment configuration', () => {
       CORS_ORIGIN: 'http://localhost:3000',
       MONGODB_URI: 'mongodb://localhost:27017/nivara?replicaSet=rs0',
       FIREBASE_PROJECT_ID: 'nivara-local',
+      WEB_APP_URL: 'http://localhost:3000',
+      SSLCOMMERZ_MODE: 'sandbox',
+      BKASH_API_BASE_URL:
+        'https://tokenized.sandbox.bka.sh/v2/tokenized-checkout',
     });
   });
 
@@ -53,6 +58,27 @@ describe('environment configuration', () => {
       '+8801712345678',
     );
     expect(() => bangladeshPhoneSchema.parse('01112-345678')).toThrow();
+  });
+
+  it('validates the persisted customer profile response', () => {
+    const profile = customerProfileSchema.parse({
+      id: '65a1b2c3d4e5f67890123456',
+      email: 'customer@example.com',
+      phone: '+8801712345678',
+      displayName: 'Nivara Customer',
+      emailVerified: true,
+      roles: ['CUSTOMER'],
+      createdAt: '2025-01-01T00:00:00.000Z',
+      updatedAt: '2025-01-02T00:00:00.000Z',
+    });
+
+    expect(profile.displayName).toBe('Nivara Customer');
+    expect(() =>
+      customerProfileSchema.parse({
+        ...profile,
+        roles: ['UNKNOWN'],
+      }),
+    ).toThrow();
   });
 
   it('keeps catalog money in exact integer poisha', () => {

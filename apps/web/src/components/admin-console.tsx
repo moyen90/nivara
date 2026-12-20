@@ -11,11 +11,14 @@ import {
   adminCategoriesResponseSchema,
   adminProductsResponseSchema,
   apiErrorResponseSchema,
+  deliverySettingsSchema,
   type AdminCategorySummary,
   type AdminProductSummary,
+  type DeliverySettings,
 } from '@nivara/validation';
 import { formatPoisha } from '@/lib/money';
 import { getFirebaseAuth } from '@/lib/firebase-client';
+import { Skeleton, SkeletonStatus } from '@/components/skeleton';
 
 function slugify(value: string): string {
   return value
@@ -25,7 +28,7 @@ function slugify(value: string): string {
     .replace(/^-|-$/g, '');
 }
 
-function takaToPoisha(value: string): string {
+function takaToPoisha(value: string, allowZero = false): string {
   const match = value.trim().match(/^(0|[1-9]\d*)(?:\.(\d{1,2}))?$/);
   if (!match) {
     throw new Error('Enter a price with up to two decimal places.');
@@ -33,10 +36,27 @@ function takaToPoisha(value: string): string {
   const wholeTaka = BigInt(match[1] ?? '0');
   const paisa = BigInt((match[2] ?? '').padEnd(2, '0'));
   const poisha = wholeTaka * 100n + paisa;
-  if (poisha <= 0n) {
-    throw new Error('Price must be greater than zero.');
+  if (poisha < 0n || (!allowZero && poisha === 0n)) {
+    throw new Error(
+      allowZero
+        ? 'Amount cannot be negative.'
+        : 'Price must be greater than zero.',
+    );
   }
   return poisha.toString();
+}
+
+function poishaToTaka(value: string): string {
+  const amount = BigInt(value);
+  return `${amount / 100n}.${(amount % 100n).toString().padStart(2, '0')}`;
+}
+
+function responseData(value: unknown): unknown {
+  return typeof value === 'object' &&
+    value !== null &&
+    'data' in value
+    ? value.data
+    : null;
 }
 
 async function responseError(response: Response): Promise<string> {
@@ -70,6 +90,7 @@ async function authorizedRequest(
 export function AdminConsole() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [apiBaseUrl, setApiBaseUrl] = useState('');
   const [products, setProducts] = useState<AdminProductSummary[]>([]);
   const [categories, setCategories] = useState<AdminCategorySummary[]>([]);
@@ -90,29 +111,59 @@ export function AdminConsole() {
   const [color, setColor] = useState('');
   const [priceTaka, setPriceTaka] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [insideDhakaDeliveryTaka, setInsideDhakaDeliveryTaka] = useState(
+    '80.00',
+  );
+  const [outsideDhakaDeliveryTaka, setOutsideDhakaDeliveryTaka] = useState(
+    '120.00',
+  );
 
   const loadCatalog = useCallback(
     async (currentUser: User, baseUrl: string) => {
       setError('');
+      setLoadingCatalog(true);
       try {
-        const [productsResponse, categoriesResponse] = await Promise.all([
+        const [
+          productsResponse,
+          categoriesResponse,
+          deliverySettingsResponse,
+        ] = await Promise.all([
           authorizedRequest(currentUser, baseUrl, '/admin/products'),
           authorizedRequest(currentUser, baseUrl, '/admin/categories'),
+          authorizedRequest(currentUser, baseUrl, '/admin/settings/delivery'),
         ]);
-        const [productsPayload, categoriesPayload]: [unknown, unknown] =
-          await Promise.all([
+        const [
+          productsPayload,
+          categoriesPayload,
+          deliverySettingsPayload,
+        ]: [unknown, unknown, unknown] = await Promise.all([
             productsResponse.json(),
             categoriesResponse.json(),
+            deliverySettingsResponse.json(),
           ]);
         const parsedProducts =
           adminProductsResponseSchema.safeParse(productsPayload);
         const parsedCategories =
           adminCategoriesResponseSchema.safeParse(categoriesPayload);
-        if (!parsedProducts.success || !parsedCategories.success) {
+        const parsedDeliverySettings = deliverySettingsSchema.safeParse(
+          responseData(deliverySettingsPayload),
+        );
+        if (
+          !parsedProducts.success ||
+          !parsedCategories.success ||
+          !parsedDeliverySettings.success
+        ) {
           throw new Error('The admin API returned an unexpected response.');
         }
         setProducts(parsedProducts.data.data);
         setCategories(parsedCategories.data.data);
+        const settings: DeliverySettings = parsedDeliverySettings.data;
+        setInsideDhakaDeliveryTaka(
+          poishaToTaka(settings.insideDhakaDeliveryFeePoisha),
+        );
+        setOutsideDhakaDeliveryTaka(
+          poishaToTaka(settings.outsideDhakaDeliveryFeePoisha),
+        );
         const firstCategory = parsedCategories.data.data[0];
         if (firstCategory) {
           setCategoryId((current) => current || firstCategory.id);
@@ -123,6 +174,8 @@ export function AdminConsole() {
             ? loadError.message
             : 'Could not load catalog data.',
         );
+      } finally {
+        setLoadingCatalog(false);
       }
     },
     [],
@@ -144,6 +197,7 @@ export function AdminConsole() {
           } else {
             setProducts([]);
             setCategories([]);
+            setLoadingCatalog(false);
           }
         },
         (authError) => {
@@ -305,8 +359,91 @@ export function AdminConsole() {
     }
   }
 
-  if (!authReady) {
-    return <p className="p-8 text-sm text-stone-600">Loading admin access…</p>;
+  async function handleSaveDeliverySettings(
+    event: FormEvent<HTMLFormElement>,
+  ) {
+    event.preventDefault();
+    if (!user || !apiBaseUrl) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const response = await authorizedRequest(
+        user,
+        apiBaseUrl,
+        '/admin/settings/delivery',
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            insideDhakaDeliveryFeePoisha: takaToPoisha(
+              insideDhakaDeliveryTaka,
+              true,
+            ),
+            outsideDhakaDeliveryFeePoisha: takaToPoisha(
+              outsideDhakaDeliveryTaka,
+              true,
+            ),
+          }),
+        },
+      );
+      const payload: unknown = await response.json();
+      const settings = deliverySettingsSchema.safeParse(responseData(payload));
+      if (!settings.success) {
+        throw new Error('The API returned invalid delivery settings.');
+      }
+      setInsideDhakaDeliveryTaka(
+        poishaToTaka(settings.data.insideDhakaDeliveryFeePoisha),
+      );
+      setOutsideDhakaDeliveryTaka(
+        poishaToTaka(settings.data.outsideDhakaDeliveryFeePoisha),
+      );
+      setNotice('Delivery fees updated.');
+    } catch (saveError) {
+      setError(
+        saveError instanceof Error
+          ? saveError.message
+          : 'Could not save delivery fees.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!authReady || (user && loadingCatalog)) {
+    return (
+      <main
+        aria-busy="true"
+        className="mx-auto max-w-7xl px-6 py-10 sm:px-10 sm:py-14"
+      >
+        <SkeletonStatus label="Loading administration" />
+        <div className="border-b border-stone-300 pb-7">
+          <Skeleton className="h-3 w-36" />
+          <Skeleton className="mt-4 h-10 w-48" />
+          <Skeleton className="mt-3 h-4 w-56" />
+        </div>
+        <div className="mt-8 grid gap-8 lg:grid-cols-[0.8fr_1.2fr]">
+          <div className="space-y-6">
+            {[0, 1, 2].map((section) => (
+              <div
+                className="space-y-4 rounded-lg border border-stone-300 bg-white p-5"
+                key={section}
+              >
+                <Skeleton className="h-7 w-40" />
+                <Skeleton className="h-11 w-full" />
+                <Skeleton className="h-11 w-full" />
+                <Skeleton className="h-10 w-32" />
+              </div>
+            ))}
+          </div>
+          <div className="space-y-4">
+            <Skeleton className="h-7 w-40" />
+            {[0, 1, 2].map((row) => (
+              <Skeleton className="h-24 w-full" key={row} />
+            ))}
+          </div>
+        </div>
+      </main>
+    );
   }
 
   if (!user) {
@@ -358,7 +495,14 @@ export function AdminConsole() {
             disabled={busy}
             type="submit"
           >
-            {busy ? 'Signing in…' : 'Sign in'}
+            {busy ? (
+              <>
+                <Skeleton className="mx-auto h-4 w-24 bg-white/40" />
+                <span className="sr-only">Signing in</span>
+              </>
+            ) : (
+              'Sign in'
+            )}
           </button>
         </form>
       </section>
@@ -412,6 +556,59 @@ export function AdminConsole() {
 
       <section className="mt-9 grid gap-8 lg:grid-cols-[0.8fr_1.2fr]">
         <div className="space-y-8">
+          <form
+            className="space-y-4 rounded-lg border border-stone-300 bg-white p-5 sm:p-6"
+            onSubmit={handleSaveDeliverySettings}
+          >
+            <div>
+              <h2 className="font-serif text-2xl">Delivery fees</h2>
+              <p className="mt-1 text-sm text-stone-600">
+                Checkout uses the customer address district to choose the rate.
+              </p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block text-sm" htmlFor="inside-dhaka-fee">
+                Inside Dhaka (BDT)
+                <input
+                  className="mt-2 min-h-11 w-full border border-stone-300 px-3"
+                  id="inside-dhaka-fee"
+                  inputMode="decimal"
+                  min="0"
+                  onChange={(event) =>
+                    setInsideDhakaDeliveryTaka(event.target.value)
+                  }
+                  required
+                  step="0.01"
+                  type="number"
+                  value={insideDhakaDeliveryTaka}
+                />
+              </label>
+              <label className="block text-sm" htmlFor="outside-dhaka-fee">
+                Outside Dhaka (BDT)
+                <input
+                  className="mt-2 min-h-11 w-full border border-stone-300 px-3"
+                  id="outside-dhaka-fee"
+                  inputMode="decimal"
+                  min="0"
+                  onChange={(event) =>
+                    setOutsideDhakaDeliveryTaka(event.target.value)
+                  }
+                  required
+                  step="0.01"
+                  type="number"
+                  value={outsideDhakaDeliveryTaka}
+                />
+              </label>
+            </div>
+            <button
+              className="min-h-10 bg-[#65704f] px-4 text-sm text-white disabled:opacity-60"
+              disabled={busy}
+              type="submit"
+            >
+              Save delivery fees
+            </button>
+          </form>
+
           <form
             className="space-y-4 rounded-lg border border-stone-300 bg-white p-5 sm:p-6"
             onSubmit={handleCreateCategory}

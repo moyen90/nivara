@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { ProductCard } from '@/components/product-card';
 import { getPublicCategories, getPublicProducts } from '@/lib/catalog-api';
@@ -7,7 +8,7 @@ export const dynamic = 'force-dynamic';
 export default async function HomePage() {
   const [categoriesResult, productsResult] = await Promise.allSettled([
     getPublicCategories(),
-    getPublicProducts({ limit: 4, sort: 'newest' }),
+    getPublicProducts({ limit: 8, sort: 'newest' }),
   ]);
   const categories =
     categoriesResult.status === 'fulfilled' ? categoriesResult.value : [];
@@ -52,6 +53,41 @@ export default async function HomePage() {
         <p className="absolute bottom-7 right-7 text-[10px] uppercase tracking-[0.2em] text-stone-600 sm:bottom-10 sm:right-12">
           Designed with care in Bangladesh
         </p>
+      </section>
+
+      <section
+        aria-label="The Nivara difference"
+        className="mx-auto grid max-w-7xl gap-5 px-6 py-8 sm:grid-cols-3 sm:px-10 sm:py-10"
+      >
+        {[
+          {
+            title: 'Thoughtful by design',
+            detail: 'Considered details for everyday wear.',
+          },
+          {
+            title: 'Made in Bangladesh',
+            detail: 'A local label, made with care.',
+          },
+          {
+            title: 'Made for your rhythm',
+            detail: 'Easy silhouettes for the days you live.',
+          },
+        ].map((item, index) => (
+          <div
+            className="flex items-start gap-4 border-b border-stone-300 pb-5 sm:border-b-0 sm:pb-0"
+            key={item.title}
+          >
+            <span className="font-serif text-lg text-[#8b604b]">
+              0{index + 1}
+            </span>
+            <div>
+              <h2 className="text-sm font-medium">{item.title}</h2>
+              <p className="mt-1 text-xs leading-5 text-stone-600">
+                {item.detail}
+              </p>
+            </div>
+          </div>
+        ))}
       </section>
 
       <section
@@ -125,7 +161,7 @@ export default async function HomePage() {
 
       <section
         aria-labelledby="featured-title"
-        className="bg-[#ebe8df] px-6 py-20 sm:px-10 md:py-28"
+        className="mb-10 bg-[#ebe8df] px-6 py-20 sm:mb-0 sm:px-10 md:py-28"
       >
         <div className="mx-auto max-w-7xl">
           <div className="flex flex-wrap items-end justify-between gap-5">
@@ -167,6 +203,51 @@ export default async function HomePage() {
       </section>
 
       <section
+        aria-labelledby="everyday-title"
+        className="mx-4 overflow-hidden bg-[#e6e2d8] sm:mx-8 lg:mx-auto lg:max-w-7xl"
+      >
+        <div className="grid md:grid-cols-2">
+          <div className="flex flex-col items-start justify-center px-7 py-12 sm:px-12 sm:py-16 lg:px-20">
+            <p className="text-xs font-medium uppercase tracking-[0.2em] text-[#65704f]">
+              A little more considered
+            </p>
+            <h2
+              className="mt-4 max-w-md font-serif text-3xl leading-tight sm:text-4xl"
+              id="everyday-title"
+            >
+              Pieces to feel like yourself in.
+            </h2>
+            <p className="mt-5 max-w-md text-sm leading-7 text-stone-600">
+              From easy co-ord sets to custom kurtis and occasion-ready
+              collections, discover modestwear made for your everyday.
+            </p>
+            <Link
+              className="mt-7 inline-flex items-center gap-3 border-b border-[#65704f] pb-2 text-sm font-medium text-[#3d4632] transition-colors hover:text-[#8b604b]"
+              href="/shop"
+            >
+              Find your next favorite <span aria-hidden="true">↗</span>
+            </Link>
+          </div>
+          <div className="relative min-h-72 bg-[radial-gradient(ellipse_at_55%_42%,#c9cbb9_0%,#d9d7c9_48%,#e6e2d8_78%)] sm:min-h-96">
+            {products[0]?.images[0] ? (
+              <Image
+                alt={products[0].images[0].altText}
+                className="object-cover"
+                fill
+                sizes="(max-width: 768px) 100vw, 50vw"
+                src={products[0].images[0].imageUrl}
+              />
+            ) : (
+              <div
+                aria-hidden="true"
+                className="absolute inset-8 border border-[#65704f]/30 sm:inset-12"
+              />
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section
         className="mx-auto grid max-w-7xl gap-10 px-6 py-20 sm:px-10 md:grid-cols-[1fr_2fr] md:gap-20 md:py-28"
         id="our-approach"
       >
@@ -184,10 +265,122 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <footer className="flex flex-col gap-3 border-t border-stone-300 px-6 py-7 text-xs uppercase tracking-[0.16em] text-stone-600 sm:flex-row sm:items-center sm:justify-between sm:px-10">
-        <span>Nivara</span>
-        <span>Thoughtful modestwear, made in Bangladesh</span>
-      </footer>
+      <section
+        aria-labelledby="faq-title"
+        className="bg-[#ebe8df] px-6 py-16 sm:px-10 sm:py-20"
+      >
+        <div className="mx-auto grid max-w-7xl gap-8 md:grid-cols-[1fr_2fr] md:gap-20">
+          <div>
+            <p className="text-xs font-medium uppercase tracking-[0.2em] text-[#65704f]">
+              Here to help
+            </p>
+            <h2 className="mt-3 font-serif text-3xl sm:text-4xl" id="faq-title">
+              A few good things to know
+            </h2>
+          </div>
+          <div className="divide-y divide-stone-300 border-y border-stone-300">
+            {[
+              {
+                question: 'Where can I find the available sizes and colors?',
+                answer:
+                  'Open any piece to see its available options, including sizes and colors where provided.',
+              },
+              {
+                question: 'How do I know if a piece is made to order?',
+                answer:
+                  'Pieces available as made-to-order are marked on their product cards. Product pages show each piece’s fulfillment options.',
+              },
+              {
+                question: 'Where is Nivara made?',
+                answer:
+                  'Nivara is a Bangladesh-based label creating thoughtful modestwear.',
+              },
+            ].map((item) => (
+              <details className="group py-5" key={item.question}>
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-5 text-sm font-medium marker:content-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#65704f]">
+                  {item.question}
+                  <span
+                    aria-hidden="true"
+                    className="text-lg text-[#65704f] transition-transform group-open:rotate-45"
+                  >
+                    +
+                  </span>
+                </summary>
+                <p className="max-w-2xl pt-3 pr-8 text-sm leading-6 text-stone-600">
+                  {item.answer}
+                </p>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section
+        aria-labelledby="closer-title"
+        className="mx-auto max-w-7xl px-6 py-16 sm:px-10 sm:py-20"
+      >
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-medium uppercase tracking-[0.2em] text-[#65704f]">
+              The Nivara edit
+            </p>
+            <h2
+              className="mt-3 font-serif text-3xl sm:text-4xl"
+              id="closer-title"
+            >
+              A closer look
+            </h2>
+          </div>
+          <Link
+            className="border-b border-[#65704f] pb-1 text-sm text-[#3d4632] hover:text-[#8b604b]"
+            href="/shop"
+          >
+            Explore all pieces <span aria-hidden="true">↗</span>
+          </Link>
+        </div>
+        {products.length > 0 ? (
+          <div className="grid grid-cols-2 items-stretch gap-3 md:grid-cols-4 sm:gap-5">
+            {products.slice(0, 4).map((product) => {
+              const image = product.images[0];
+              return (
+                <Link
+                  aria-label={`View ${product.name}`}
+                  className="group flex h-full flex-col overflow-hidden bg-[#e6e2d8] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#65704f]"
+                  href={`/products/${product.slug}`}
+                  key={product.id}
+                >
+                  <div className="relative aspect-[4/5]">
+                    {image ? (
+                      <Image
+                        alt={image.altText}
+                        className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                        fill
+                        sizes="(max-width: 640px) 50vw, 25vw"
+                        src={image.imageUrl}
+                      />
+                    ) : (
+                      <div
+                        aria-hidden="true"
+                        className="flex h-full items-center justify-center bg-[radial-gradient(ellipse_at_55%_45%,#d1d1bf_0%,#e6e2d8_68%)] text-xs uppercase tracking-[0.2em] text-[#65704f]"
+                      >
+                        Nivara
+                      </div>
+                    )}
+                  </div>
+                  <p className="flex h-14 items-center justify-center px-2 text-center text-xs leading-4 text-stone-600">
+                    <span className="line-clamp-2">{product.name}</span>
+                  </p>
+                </Link>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="bg-[#ebe8df] p-5 text-sm text-stone-600">
+            New pieces are being prepared. Check back soon.
+          </p>
+        )}
+      </section>
+
     </main>
   );
 }

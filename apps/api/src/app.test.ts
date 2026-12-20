@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { RoleCode } from '@nivara/database';
 import { createApp } from './app.js';
 
 const app = createApp('http://localhost:3000');
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('API foundation', () => {
   it('returns a request-correlated health response', async () => {
@@ -49,6 +53,75 @@ describe('API foundation', () => {
         message: 'Authentication is required',
       },
     });
+  });
+
+  it('synchronizes the Firebase identity through an authenticated session', async () => {
+    let receivedToken = '';
+    const appWithIdentitySync = createApp('http://localhost:3000', {
+      identityService: {
+        authenticate: async (idToken) => {
+          receivedToken = idToken;
+          return {
+            id: 'customer-user-id',
+            firebaseUid: 'firebase-customer-uid',
+            emailNormalized: 'customer@example.com',
+            displayName: 'Nivara Customer',
+            roles: [RoleCode.CUSTOMER],
+          };
+        },
+      },
+    });
+
+    const response = await request(appWithIdentitySync)
+      .post('/api/v1/auth/session')
+      .set('authorization', 'Bearer verified-token');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({ synced: true });
+    expect(receivedToken).toBe('verified-token');
+  });
+
+  it('logs a redacted Firebase Auth error message for server-side diagnosis', async () => {
+    const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const authError = Object.assign(
+      new Error(
+        'Firebase request failed: Bearer sensitive-token eyJheader.payload.signature',
+      ),
+      { code: 'auth/internal-error' },
+    );
+    const appWithAuthFailure = createApp('http://localhost:3000', {
+      identityService: {
+        authenticate: async () => {
+          throw authError;
+        },
+      },
+    });
+
+    await request(appWithAuthFailure)
+      .post('/api/v1/auth/session')
+      .set('authorization', 'Bearer request-token');
+
+    const [loggedPayload] = logError.mock.calls[0] ?? [];
+    if (typeof loggedPayload !== 'string') {
+      throw new Error('Expected API error log message to be a JSON string');
+    }
+    const loggedError = JSON.parse(loggedPayload);
+    expect(loggedError).toMatchObject({
+      errorCode: 'auth/internal-error',
+      errorMessage:
+        'Firebase request failed: Bearer [REDACTED] [REDACTED]',
+    });
+    expect(loggedError.errorMessage).not.toContain('sensitive-token');
+    expect(loggedError.errorMessage).not.toContain('eyJheader');
+  });
+
+  it('requires authentication before accepting a checkout order', async () => {
+    const response = await request(app)
+      .post('/api/v1/checkout/orders')
+      .send({});
+
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe('UNAUTHENTICATED');
   });
 
   it('reports the API as unready when its database check fails', async () => {

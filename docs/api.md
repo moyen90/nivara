@@ -18,6 +18,7 @@ needed. Role and ownership information is always resolved server-side.
 
 | Method   | Path                       | Purpose                                          |
 | -------- | -------------------------- | ------------------------------------------------ |
+| `POST`   | `/auth/session`            | Verify token and synchronize the Firebase user    |
 | `GET`    | `/me`                      | Read the authenticated customer's profile        |
 | `PATCH`  | `/me`                      | Update display name or Bangladesh phone number   |
 | `GET`    | `/me/addresses`            | List only the authenticated customer's addresses |
@@ -28,6 +29,40 @@ needed. Role and ownership information is always resolved server-side.
 Phone inputs accept common Bangladesh national and `+880` forms and are stored
 in E.164 form. Address data includes division, district, upazila/thana, area,
 address line, and optional postal code.
+
+## Checkout and orders
+
+| Method  | Path                       | Access        | Purpose                                        |
+| ------- | -------------------------- | ------------- | ---------------------------------------------- |
+| `GET`   | `/checkout/config`         | Public        | Read delivery rates and available payments     |
+| `POST`  | `/checkout/orders`         | Customer      | Validate cart/address and create an order      |
+| `GET`   | `/me/orders/:orderNumber`  | Order owner   | Read the authenticated customer's order        |
+| `GET`   | `/admin/settings/delivery` | Owner/manager | Read delivery fees in poisha                   |
+| `PATCH` | `/admin/settings/delivery` | Owner/manager | Update the inside/outside Dhaka delivery fees  |
+
+Order creation accepts a saved address ID, customer email, payment method, and
+product/variant IDs with quantities and expected current prices. The API
+revalidates ownership, availability, and prices, then calculates authoritative
+subtotal, delivery area, fee, and total. Delivery is classified as inside
+Dhaka when the saved address district is `Dhaka` (case-insensitive); all other
+districts use the outside-Dhaka fee. The fees are configured in integer poisha.
+
+Cash-on-delivery orders are confirmed immediately and remain unpaid. Online
+orders are confirmed only after the server verifies the gateway transaction,
+invoice, currency, and amount. A browser return URL is informational and is
+never treated as proof of payment.
+
+SSLCOMMERZ and bKash stay unavailable until their server-side credentials and
+a public HTTPS `API_PUBLIC_URL` are configured. See the checkout variables in
+[`.env.example`](../.env.example). Keep gateway secrets out of browser
+configuration and source control. Configure sandbox merchant credentials for
+testing; only use live mode with production merchant credentials.
+
+Gateway callbacks are handled at `/payments/sslcommerz/{success,fail,cancel,ipn}`
+and `/payments/bkash/callback`. The API validates SSLCOMMERZ callbacks with
+merchant signature checks and the validation server, and executes/queries
+bKash transactions before recording payment. These callback URLs must be
+reachable from the providers over HTTPS.
 
 ## Public catalog
 
@@ -64,6 +99,8 @@ All admin routes require a verified Firebase ID token and a server-assigned
 | `GET`   | `/admin/collections`                             | List collections               |
 | `POST`  | `/admin/collections`                             | Create a collection            |
 | `PATCH` | `/admin/collections/:collectionId`               | Update a collection            |
+| `GET`   | `/admin/settings/delivery`                        | Read delivery fees                |
+| `PATCH` | `/admin/settings/delivery`                        | Update delivery fees              |
 
 Product image URLs must use HTTPS on `storage.googleapis.com`. The current
 admin UI provides category/product creation and draft/publish controls;

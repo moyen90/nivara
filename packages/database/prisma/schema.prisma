@@ -20,6 +20,29 @@ enum ProductStatus {
   ARCHIVED
 }
 
+enum OrderStatus {
+  AWAITING_PAYMENT
+  CONFIRMED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH_ON_DELIVERY
+  SSLCOMMERZ
+  BKASH
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+enum DeliveryArea {
+  INSIDE_DHAKA
+  OUTSIDE_DHAKA
+}
+
 model User {
   id              String           @id @default(auto()) @map("_id") @db.ObjectId
   firebaseUid     String           @unique
@@ -179,4 +202,36 @@ model CollectionProduct {
 
   @@unique([collectionId, productId])
   @@index([collectionId, position])
+}
+
+model StoreSetting {
+  id                             String   @id @default(auto()) @map("_id") @db.ObjectId
+  key                            String   @unique @default("store")
+  insideDhakaDeliveryFeePoisha   BigInt   @default(8000)
+  outsideDhakaDeliveryFeePoisha  BigInt   @default(12000)
+  updatedAt                      DateTime @updatedAt
+}
+
+model Order {
+  id                    String        @id @default(auto()) @map("_id") @db.ObjectId
+  userId                String        @db.ObjectId
+  addressId             String        @db.ObjectId
+  orderNumber           String        @unique
+  customerEmail         String
+  status                OrderStatus
+  paymentMethod         PaymentMethod
+  paymentStatus         PaymentStatus
+  subtotalPoisha        BigInt
+  deliveryFeePoisha     BigInt
+  totalPoisha           BigInt
+  deliveryArea          DeliveryArea
+  items                 Json
+  shippingAddress       Json
+  gatewayReference      String?
+  gatewayTransactionId  String?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([paymentStatus, createdAt])
 }

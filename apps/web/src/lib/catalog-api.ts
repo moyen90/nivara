@@ -25,7 +25,11 @@ async function fetchCatalogData<T>(
   schema: { parse(value: unknown): T },
 ): Promise<T> {
   const { API_BASE_URL } = parseEnv(webEnvSchema);
-  const response = await fetch(`${API_BASE_URL}${path}`, { cache: 'no-store' });
+  const apiBaseUrl =
+    typeof window === 'undefined'
+      ? API_BASE_URL
+      : (process.env.NEXT_PUBLIC_API_BASE_URL ?? API_BASE_URL);
+  const response = await fetch(`${apiBaseUrl}${path}`, { cache: 'no-store' });
   const payload: unknown = await response.json();
 
   if (!response.ok) {

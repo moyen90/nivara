@@ -62,12 +62,11 @@ export class FirebaseIdentityService implements IdentityService {
     const identityLookupKey = `firebase:${decodedToken.uid}`;
 
     const user = await this.prisma.$transaction(async (transaction) => {
-      const customerRole = await transaction.role.findUnique({
+      const customerRole = await transaction.role.upsert({
         where: { code: RoleCode.CUSTOMER },
+        update: {},
+        create: { code: RoleCode.CUSTOMER },
       });
-      if (!customerRole) {
-        throw new Error('Required CUSTOMER role is missing; seed roles first.');
-      }
 
       const localUser = await transaction.user.upsert({
         where: { firebaseUid: decodedToken.uid },

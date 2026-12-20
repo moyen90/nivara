@@ -16,11 +16,38 @@ import { CatalogService } from './modules/catalog/catalog.service.js';
 import { createCatalogRouter } from './modules/catalog/catalog.routes.js';
 import { CustomerService } from './modules/customers/customer.service.js';
 import { createCustomerRouter } from './modules/customers/customer.routes.js';
+import { CheckoutService } from './modules/checkout/checkout.service.js';
+import { createCheckoutRouter } from './modules/checkout/checkout.routes.js';
 
 interface AppDependencies {
   prisma?: PrismaClient;
   identityService?: IdentityService;
+  checkoutService?: CheckoutService;
   readinessCheck?: () => Promise<void>;
+}
+
+function getErrorCode(error: unknown): string | undefined {
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof error.code === 'string'
+  ) {
+    return error.code;
+  }
+  return undefined;
+}
+
+function getFirebaseAuthErrorMessage(error: unknown): string | undefined {
+  if (!(error instanceof Error) || !getErrorCode(error)?.startsWith('auth/')) {
+    return undefined;
+  }
+
+  return error.message
+    .replace(/Bearer\s+\S+/gi, 'Bearer [REDACTED]')
+    .replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]+\b/g, '[REDACTED]')
+    .replace(/([?&](?:key|access_token|id_token|token)=)[^&\s]+/gi, '$1[REDACTED]')
+    .slice(0, 500);
 }
 
 export function createApp(
@@ -34,6 +61,8 @@ export function createApp(
     new FirebaseIdentityService(prisma, process.env.FIREBASE_PROJECT_ID ?? '');
   const customerService = new CustomerService(prisma);
   const catalogService = new CatalogService(prisma);
+  const checkoutService =
+    dependencies.checkoutService ?? new CheckoutService(prisma);
 
   app.use((_request, response, next) => {
     response.locals.requestId = randomUUID();
@@ -43,6 +72,7 @@ export function createApp(
   app.use(helmet());
   app.use(cors({ origin: corsOrigin }));
   app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
   app.get('/healthz', (_request, response) => {
     response.status(200).json({ status: 'ok' });
@@ -76,6 +106,7 @@ export function createApp(
 
   app.use('/api/v1', createCustomerRouter(customerService, identityService));
   app.use('/api/v1', createCatalogRouter(catalogService, identityService));
+  app.use('/api/v1', createCheckoutRouter(checkoutService, identityService));
 
   app.use((_request, response) => {
     response
@@ -167,6 +198,8 @@ export function createApp(
           event: 'request_failed',
           requestId: response.locals.requestId,
           errorType: error instanceof Error ? error.name : 'UnknownError',
+          errorCode: getErrorCode(error),
+          errorMessage: getFirebaseAuthErrorMessage(error),
         }),
       );
       response

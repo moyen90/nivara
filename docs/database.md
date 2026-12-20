@@ -8,7 +8,9 @@ customer profiles, roles, user-role assignments, and Bangladesh address
 fields. The catalog model adds hierarchical categories, products, variants,
 product images, collections, and ordered collection membership. UUIDs are
 not used for database IDs; request-tracing IDs remain UUIDs. Product prices
-are integer BDT poisha, not floating-point taka.
+are integer BDT poisha, not floating-point taka. Checkout adds persisted
+delivery-fee settings and orders containing server-calculated totals plus
+immutable product and shipping-address snapshots.
 
 ## Connection and schema setup
 

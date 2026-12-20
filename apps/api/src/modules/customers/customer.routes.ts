@@ -17,6 +17,12 @@ export function createCustomerRouter(
   const router = Router();
   const authenticate = requireAuth(identityService);
 
+  router.post('/auth/session', authenticate, (_request, response) => {
+    response
+      .status(200)
+      .json(apiSuccess({ synced: true }, response.locals.requestId));
+  });
+
   router.get('/me', authenticate, async (_request, response) => {
     const profile = await customerService.getProfile(
       response.locals.authUser.id,
