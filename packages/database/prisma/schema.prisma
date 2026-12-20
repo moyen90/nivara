@@ -1,0 +1,182 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("MONGODB_URI")
+}
+
+enum RoleCode {
+  CUSTOMER
+  OWNER
+  MANAGER
+  OPERATOR
+}
+
+enum ProductStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model User {
+  id              String           @id @default(auto()) @map("_id") @db.ObjectId
+  firebaseUid     String           @unique
+  emailNormalized String?
+  emailLookupKey  String           @unique
+  emailVerified   Boolean          @default(false)
+  phoneNormalized String?
+  phoneLookupKey  String           @unique
+  displayName     String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  customerProfile CustomerProfile?
+  addresses       Address[]
+  roles           UserRole[]
+
+  @@index([createdAt])
+}
+
+model CustomerProfile {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @unique @db.ObjectId
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model Role {
+  id        String     @id @default(auto()) @map("_id") @db.ObjectId
+  code      RoleCode   @unique
+  createdAt DateTime   @default(now())
+  users     UserRole[]
+}
+
+model UserRole {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  roleId    String   @db.ObjectId
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([userId, roleId])
+  @@index([roleId])
+}
+
+model Address {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId          String   @db.ObjectId
+  label           String?
+  recipientName   String
+  phoneNormalized String
+  division        String
+  district        String
+  upazilaThana    String
+  area            String
+  addressLine     String
+  postalCode      String?
+  isDefault       Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  user            User     @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([userId, createdAt])
+}
+
+model Category {
+  id          String     @id @default(auto()) @map("_id") @db.ObjectId
+  name        String
+  slug        String     @unique
+  description String?
+  isActive    Boolean    @default(true)
+  parentId    String?    @db.ObjectId
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  parent      Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  children    Category[] @relation("CategoryHierarchy")
+  products    Product[]
+
+  @@index([parentId, isActive])
+}
+
+model Product {
+  id               String              @id @default(auto()) @map("_id") @db.ObjectId
+  categoryId       String              @db.ObjectId
+  name             String
+  slug             String              @unique
+  description      String
+  fabric           String?
+  careInstructions String?
+  status           ProductStatus       @default(DRAFT)
+  allowReadyStock  Boolean             @default(true)
+  allowMadeToOrder Boolean             @default(false)
+  minPricePoisha   BigInt              @default(0)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  category         Category            @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  variants         ProductVariant[]
+  images           ProductImage[]
+  collections      CollectionProduct[]
+
+  @@index([categoryId, status, createdAt])
+  @@index([status, minPricePoisha])
+}
+
+model ProductVariant {
+  id                   String   @id @default(auto()) @map("_id") @db.ObjectId
+  productId            String   @db.ObjectId
+  sku                  String   @unique
+  name                 String
+  size                 String?
+  color                String?
+  attributes           Json     @default("{}")
+  pricePoisha          BigInt
+  compareAtPricePoisha BigInt?
+  isActive             Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  product              Product  @relation(fields: [productId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([productId, isActive])
+  @@index([size, color])
+}
+
+model ProductImage {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  productId String   @db.ObjectId
+  imageUrl  String
+  altText   String
+  sortOrder Int      @default(0)
+  isPrimary Boolean  @default(false)
+  createdAt DateTime @default(now())
+  product   Product  @relation(fields: [productId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([productId, sortOrder])
+}
+
+model Collection {
+  id          String              @id @default(auto()) @map("_id") @db.ObjectId
+  name        String
+  slug        String              @unique
+  description String?
+  isPublished Boolean             @default(false)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  products    CollectionProduct[]
+
+  @@index([isPublished, createdAt])
+}
+
+model CollectionProduct {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  collectionId String     @db.ObjectId
+  productId    String     @db.ObjectId
+  position     Int        @default(0)
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  product      Product    @relation(fields: [productId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([collectionId, productId])
+  @@index([collectionId, position])
+}
